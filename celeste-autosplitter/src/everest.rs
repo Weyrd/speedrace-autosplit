@@ -1,5 +1,4 @@
 //! Everest (64-bit .NET Core)
-//! `[anchor] -> Level -> +EV_LEVEL_SESSION -> Session -> {deaths, dashes}` (probed 2026-07-21)
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -15,7 +14,6 @@ const MAX_ANCHORS: usize = 1024;
 const PRUNE_INTERVAL: u32 = 600;
 
 const MISS_LIMIT: u32 = 180;
-// Failed full pass -> retry delay (5s)
 const COOLDOWN_TICKS: u32 = 600;
 // Anchor slots
 const ANCHOR_REGION_MAX: u64 = 4 << 20;
@@ -108,7 +106,6 @@ impl ScanCursor {
                 self.off += n as u64;
                 return Some((addr, n));
             }
-            // unreadable page -> skip the rest
             self.idx += 1;
             self.off = 0;
         }
@@ -122,7 +119,6 @@ enum State {
     FindLevels {
         sbase: u64,
         cursor: ScanCursor,
-        // (candidate Level base, strict MT)
         levels: Vec<(u64, bool)>,
     },
     FindAnchors {
@@ -214,7 +210,7 @@ impl EvChain {
             if let Some(dd) = Self::chain_read(process, base, slot) {
                 self.miss = 0;
                 self.last = Some(dd);
-                anchors.swap(0, i); // MRU live slot goes first
+                anchors.swap(0, i);
                 self.prune_in = self.prune_in.saturating_sub(1);
                 if self.prune_in == 0 {
                     self.prune_in = PRUNE_INTERVAL;
@@ -301,7 +297,6 @@ impl EvChain {
         mut cursor: ScanCursor,
         mut levels: Vec<(u64, bool)>,
     ) -> State {
-        // Session died mid scan (GC move / chapter change) -> restart discovery
         if validate_session(process, base, sbase).is_none() {
             return State::Idle;
         }

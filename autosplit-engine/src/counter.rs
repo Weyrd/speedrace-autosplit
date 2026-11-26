@@ -1,5 +1,4 @@
-// A single tick adds at most MAX_COUNTER_STEP -> prevents bugged value
-pub const MAX_COUNTER_STEP: i32 = 1000;
+pub const MAX_COUNTER_STEP: i32 = 1000; // prevent bugged value or overflow
 
 pub struct Counter {
     run: i64,          // total count for the run

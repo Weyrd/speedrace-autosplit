@@ -1,5 +1,3 @@
-//! .NET / Mono memory-reading helpers reusable across managed-runtime games
-
 use asr::{Address, Process};
 
 pub fn read_u32_ptr(process: &Process, addr: Address) -> Option<Address> {
@@ -18,7 +16,6 @@ pub fn read_u64_ptr(process: &Process, addr: Address) -> Option<Address> {
     Some(Address::new(v))
 }
 
-// Read a 32-bit .NET Framework string object (length i32 @ +4, UTF-16 chars @ +8) into buf
 pub fn read_net_string<'b>(process: &Process, obj: Address, buf: &'b mut [u8; 64]) -> &'b [u8] {
     let Ok(len) = process.read::<i32>(obj + 4u32) else {
         return &[];

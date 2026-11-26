@@ -14,11 +14,11 @@ use asr::{settings, time::Duration, Process};
 pub const SETTINGS_KEY: &str = "autosplitter_settings";
 
 pub trait Game: Sized {
-    type State; // Per tick game snapshot the engine
-    type Backend; // The games memory-reading backend (Mono, .NET, native)
-    type Config; // The per-run config (split points, counter flags...)
+    type State;
+    type Backend;
+    type Config;
 
-    /// Process to attach to
+    // process to attach to
     const PROCESS_NAME: &'static str;
 
     fn new() -> Self;
@@ -34,7 +34,7 @@ pub trait Game: Sized {
         true
     }
 
-    // Tester-only start trigger
+    // test start trigger
     fn should_start(
         &mut self,
         _cfg: &Self::Config,
@@ -59,10 +59,8 @@ pub trait Game: Sized {
     // In Game Time (mandatory)
     fn igt(&self, state: &Self::State, cfg: &Self::Config) -> Option<Duration>;
 
-    // Per tick upkeep (amortized pointer discovery)
     fn maintain(&mut self, _process: &Process, _backend: &Self::Backend, _state: &Self::State) {}
 
-    // Read + emit per-run counters
     fn update_counters(
         &mut self,
         _process: &Process,

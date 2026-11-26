@@ -4,10 +4,10 @@ use std::sync::{Arc, Mutex};
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LogCat {
     Wasm,    //  splitter own print_message (log_auto_splitter)
-    Runtime, // runtime diagnostics (log_runtime) + tester-side notices
+    Runtime, // runtime log
     Var,     // set_variable counter emissions
     Timer,   // start / split / reset / skip / undo
-    Trace,   // splitter [trace]/[dbg] lines (--features trace)
+    Trace,   // splitter trace lines
 }
 
 impl LogCat {
@@ -35,18 +35,15 @@ pub struct LogLine {
     pub text: String,
 }
 
-// Latest value seen
 #[derive(Clone)]
 pub struct CounterView {
     pub value: String,
     pub split_index: usize,
 }
 
-// 1 row of the loaded .lss segment list
 #[derive(Clone)]
 pub struct Segment {
     pub name: String,
-    // Filled once the wasm fires this split
     pub times: Option<SegmentTimes>,
 }
 

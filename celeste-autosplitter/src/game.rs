@@ -31,7 +31,7 @@ pub(crate) struct Celeste {
     cassettes: EdgeCounter,
     hearts: EdgeCounter,
     goldens: EdgeCounter,
-    last_session: Option<Address>, // Last Session address seen (for stable read)
+    last_session: Option<Address>,
 
     /* Everest */
     ev: EvChain,
@@ -83,14 +83,12 @@ impl Game for Celeste {
                     carry_over(&mut s, p);
                 }
             } else {
-                // True main menu (no save loaded) -> reset
                 self.ev_persist = None;
             }
         }
         Some(s)
     }
 
-    // Everest: run the anchor chain
     fn maintain(&mut self, process: &Process, backend: &Backend, s: &GameState) {
         let Backend::Everest { base } = backend else {
             return;
@@ -102,7 +100,6 @@ impl Game for Celeste {
         }
     }
 
-    // guard: in a chapter the room name is never empty
     fn is_consistent(&self, s: &GameState) -> bool {
         !(s.area != AREA_MENU && s.room_len == 0)
     }
@@ -111,7 +108,6 @@ impl Game for Celeste {
         splits::should_start(cfg, &mut self.exiting_chapter, s, p)
     }
 
-    // Player returned to the main menu -> clear states
     fn should_reset(&self, s: &GameState, p: &GameState) -> bool {
         s.area == AREA_MENU && p.area != AREA_MENU && !p.complete
     }
@@ -120,7 +116,6 @@ impl Game for Celeste {
         splits::eval(cfg, &mut self.exiting_chapter, idx + cfg.add_amount, s, p)
     }
 
-    // IL runs report chapter time
     fn igt(&self, s: &GameState, cfg: &RunConfig) -> Option<Duration> {
         if s.area == AREA_MENU {
             return None;
@@ -136,7 +131,6 @@ impl Game for Celeste {
     fn update_counters(&mut self, process: &Process, backend: &Backend, s: &GameState) {
         if s.area != AREA_MENU {
             let session = memory::read_session(process, backend);
-            // Trust the read when the Session pointer is at the same adress during two tick (avoid garbage collector)
             if session.is_some() && session == self.last_session {
                 self.deaths.feed(memory::read_session_i32(
                     process,
@@ -177,7 +171,6 @@ impl Game for Celeste {
             timer::set_variable("dashes", &format!("{v}"));
         }
 
-        // Collectibles come straight off AutosplitterInfo -> no need to read session
         if s.area != AREA_MENU {
             if matches!(backend, Backend::Everest { .. }) && s.in_level {
                 // Session.Strawberries.Count natively (0x48)
@@ -220,7 +213,6 @@ impl Game for Celeste {
         self.exiting_chapter = false;
     }
 
-    // Dev trace -> log the raw chapter state on every
     #[cfg(feature = "trace")]
     fn observe(&mut self, s: &GameState, p: &GameState) {
         let changed = s.area != p.area

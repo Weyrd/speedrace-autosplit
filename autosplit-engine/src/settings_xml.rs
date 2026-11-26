@@ -1,5 +1,3 @@
-//! Reader for the `.lss` `<AutoSplitterSettings>` XML
-
 use alloc::{format, string::String};
 
 pub fn xml_unescape(s: &str) -> String {
@@ -28,7 +26,6 @@ pub fn xml_unescape(s: &str) -> String {
     out
 }
 
-// Iterate text of every "<tag>..</tag>"
 pub fn xml_texts<'x>(xml: &'x str, tag: &str) -> impl Iterator<Item = &'x str> {
     let open = format!("<{tag}>");
     let close = format!("</{tag}>");

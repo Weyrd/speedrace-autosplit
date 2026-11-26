@@ -1,5 +1,3 @@
-//! Turning Celeste process into a normalized [`GameState`]
-
 use alloc::format;
 use asr::{Address, MemoryRangeFlags, Process};
 use autosplit_engine::dotnet::{read_net_string, read_u32_ptr};
@@ -31,7 +29,6 @@ pub(crate) fn find_everest(process: &Process) -> Option<Backend> {
     None
 }
 
-// Scans the Celeste instance backwards for "Celeste"
 fn find_title_offset(process: &Process, instance: Address) -> Option<u64> {
     let mt = read_u32_ptr(process, instance)?;
     let size = process.read::<u32>(mt + 4u32).ok()?;
@@ -54,7 +51,6 @@ fn find_title_offset(process: &Process, instance: Address) -> Option<u64> {
 fn scan_vanilla_sig(process: &Process) -> Option<Address> {
     for range in process.memory_ranges() {
         let Ok(r) = range.range() else { continue };
-        // JIT code lives in RWX regions
         let is_jit = range
             .flags()
             .map(|f| f.contains(MemoryRangeFlags::EXECUTE | MemoryRangeFlags::WRITE))
@@ -73,7 +69,6 @@ fn scan_vanilla_sig(process: &Process) -> Option<Address> {
                     .map(|a| a + 99u32)
             });
         if let Some(operand_addr) = found {
-            // imm32 operand embedded in the instruction is the static field address
             if let Some(static_addr) = read_u32_ptr(process, operand_addr) {
                 return Some(static_addr);
             }
@@ -101,7 +96,6 @@ pub(crate) fn read_state(process: &Process, backend: &Backend) -> Option<GameSta
     let mut room = [0u8; 64];
     match backend {
         Backend::Everest { base } => {
-            // InfoVersion == 0xFF -> Everest is mid-update, skip this tick
             if process.read::<u8>(*base + EV_VERSION).ok()? == EV_VERSION_TORN {
                 return None;
             }
@@ -113,7 +107,6 @@ pub(crate) fn read_state(process: &Process, backend: &Backend) -> Option<GameSta
             let hearts = process.read::<i32>(*base + EV_FILE_HEARTS).ok()?;
             let strawberries = process.read::<i32>(*base + EV_FILE_STRAWBERRIES).ok()?;
             let chapter_strawberries = process.read::<i32>(*base + EV_CHAPTER_STRAWBERRIES).ok();
-            // A bad time read must not drop the whole sample.
             let chapter_time_ms = process
                 .read::<i64>(*base + EV_CHAPTER_TIME)
                 .map(|t| t / CELESTE_TICKS_PER_MS)
@@ -218,7 +211,6 @@ pub(crate) fn read_state(process: &Process, backend: &Backend) -> Option<GameSta
     }
 }
 
-// Session object (vanilla) in Celeste.Instance -> scene -> Session
 pub(crate) fn read_session(process: &Process, backend: &Backend) -> Option<Address> {
     let Backend::Vanilla { static_addr, .. } = backend else {
         return None;

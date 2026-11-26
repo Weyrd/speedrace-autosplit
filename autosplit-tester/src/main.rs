@@ -24,7 +24,6 @@ fn parse_split_names(content: &str) -> Vec<String> {
         .collect()
 }
 
-// Inner XML of <AutoSplitterSettings>, as speedrace-app forwards it to the wasm
 fn autosplitter_settings(content: &str) -> Option<&str> {
     let start = content.find("<AutoSplitterSettings>")? + "<AutoSplitterSettings>".len();
     let len = content[start..].find("</AutoSplitterSettings>")?;
@@ -191,7 +190,7 @@ fn main() {
         )
         .expect("instantiate failed");
 
-    println!("Running — start Celeste to see events\n");
+    println!("Running now start Celeste to see events\n");
 
     loop {
         let tick_rate = splitter.tick_rate();

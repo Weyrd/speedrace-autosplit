@@ -14,7 +14,6 @@ pub(crate) enum SplitDef {
     Complete {
         area: i32,
     },
-    // AreaComplete  "Area" or "Area Mode" value
     CompleteArea {
         area: i32,
         mode: Option<i32>,
@@ -27,7 +26,6 @@ pub(crate) enum SplitDef {
         area: i32,
         mode: Option<i32>,
     },
-    // Chapter checkpoints -> room differs between A-side and B-side
     Checkpoint {
         area: i32,
         a_room: &'static str,
@@ -266,7 +264,6 @@ pub(crate) fn parse_config(map: &settings::Map) -> Option<RunConfig> {
 
 fn chapter_split(
     exiting: &mut bool,
-    il_splits: bool,
     chapter_area: Option<i32>,
     s: &GameState,
     p: &GameState,
@@ -276,7 +273,7 @@ fn chapter_split(
         let credits_ok = chapter_area != Some(AREA_THE_SUMMIT)
             || (s.room_len > 0 && !starts_with_ignore_case(s.room(), b"credits"));
         *exiting = area_ok && s.complete && !p.complete && credits_ok;
-        *exiting && il_splits
+        *exiting
     } else {
         !s.complete && p.complete
     }
@@ -289,7 +286,6 @@ pub(crate) fn eval(
     s: &GameState,
     p: &GameState,
 ) -> bool {
-    // Empty <Splits /> -> every room-to-room transition, plus chapter complete
     if cfg.every_room {
         let room_change =
             s.area != AREA_MENU && s.room_len > 0 && p.room_len > 0 && s.room() != p.room();
@@ -302,11 +298,11 @@ pub(crate) fn eval(
     };
     match def {
         SplitDef::Manual => false,
-        SplitDef::CompleteAny => chapter_split(exiting, il, None, s, p),
-        SplitDef::Complete { area } => chapter_split(exiting, il, Some(*area), s, p),
+        SplitDef::CompleteAny => chapter_split(exiting, None, s, p),
+        SplitDef::Complete { area } => chapter_split(exiting, Some(*area), s, p),
         SplitDef::CompleteArea { area, mode } => {
             let (area, mode) = (*area, *mode);
-            chapter_split(exiting, il, Some(area), s, p) && mode.is_none_or(|m| p.mode == m)
+            chapter_split(exiting, Some(area), s, p) && mode.is_none_or(|m| p.mode == m)
         }
         SplitDef::AreaEnter { area, mode } => {
             s.area != p.area
@@ -334,7 +330,6 @@ pub(crate) fn eval(
         }
         SplitDef::HeartGemAny => (il_or_fto && s.ch_heart) || s.hearts == p.hearts + 1,
         SplitDef::StrawberryPickup => s.strawberries == p.strawberries + 1,
-        // Rising edge of the held-golden flag (Everest flag or vanilla session byte).
         SplitDef::GoldenBerry => s.ch_golden && !p.ch_golden,
         SplitDef::RoomEnter { name } => {
             s.area != AREA_MENU && s.room() != p.room() && eq_ignore_case(s.room(), name.as_bytes())
