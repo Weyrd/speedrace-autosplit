@@ -173,7 +173,7 @@ impl Game for Celeste {
 
         if s.area != AREA_MENU {
             if matches!(backend, Backend::Everest { .. }) && s.in_level {
-                // Session.Strawberries.Count natively (0x48)
+                // Session.Strawberries.Count (0x48)
                 self.straws.feed(s.chapter_strawberries);
             }
             self.cassettes.feed(s.ch_cassette);

@@ -1,4 +1,4 @@
-//! Everest (64-bit .NET Core)
+// Everest (64-bit .NET Core)
 
 use alloc::vec;
 use alloc::vec::Vec;

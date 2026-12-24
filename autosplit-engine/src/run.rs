@@ -40,7 +40,6 @@ pub async fn run<G: Game>() {
                         }
                     };
 
-                    game.reset_counters();
                     game.reset_session();
 
                     let mut last: Option<G::State> = None;
