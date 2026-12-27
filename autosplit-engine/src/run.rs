@@ -22,9 +22,6 @@ pub async fn run<G: Game>() {
 
         process
             .until_closes(async {
-                // Attach first (so the host reports "connected" immediately), then wait
-                // for the .lss: settings load in parallel with startup and are pushed
-                // late by the host. Splits/counters hold until the config lands.
                 let cfg = loop {
                     if let Some(cfg) = G::parse_config(&settings::Map::load()) {
                         break cfg;
@@ -37,13 +34,12 @@ pub async fn run<G: Game>() {
                         if let Some(b) = game.detect_backend(&process) {
                             break b;
                         }
-                        // Game data not up yet -> retry ~1s
+                        // game data not up yet -> retry ~1s
                         for _ in 0..120 {
                             next_tick().await;
                         }
                     };
 
-                    game.reset_counters();
                     game.reset_session();
 
                     let mut last: Option<G::State> = None;
@@ -84,7 +80,6 @@ pub async fn run<G: Game>() {
                                         timer::reset();
                                     }
                                     let idx = timer::current_split_index().unwrap_or(0) as usize;
-                                    // Index moved externally (skip/undo) -> drop split-machine state
                                     if last_idx != Some(idx) {
                                         game.reset_split_state();
                                         last_idx = Some(idx);
@@ -99,7 +94,6 @@ pub async fn run<G: Game>() {
                             }
                         }
 
-                        // report igt every tick to reconstruct mid-attached runs
                         if let Some(igt) = game.igt(&state, &cfg) {
                             timer::set_game_time(igt);
                         }

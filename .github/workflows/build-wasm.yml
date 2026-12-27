@@ -44,7 +44,6 @@ jobs:
         run: |
           set -euo pipefail
 
-          # All game crates: any *-autosplitter/ dir (testers/engine don't match).
           games=()
           for d in *-autosplitter/; do
             [ -d "$d" ] || continue
@@ -91,7 +90,6 @@ jobs:
             base="$BEFORE"
           fi
 
-          # No usable base (first push / new branch / manual with no inputs) -> build all.
           if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
             echo "No usable diff base; building all games."
             echo "matrix=$(build_all)" >> "$GITHUB_OUTPUT"
@@ -102,7 +100,6 @@ jobs:
           changed="$(git diff --name-only "$base" "$SHA")"
           echo "Changed files:"; echo "$changed"
 
-          # Engine or workflow change -> rebuild everything.
           if echo "$changed" | grep -qE '^(autosplit-engine/|\.github/workflows/build-wasm\.yml$)'; then
             echo "Shared change detected; building all games."
             echo "matrix=$(build_all)" >> "$GITHUB_OUTPUT"
@@ -110,7 +107,6 @@ jobs:
             exit 0
           fi
 
-          # Otherwise: each game crate with a changed file under it.
           include=""
           for c in "${games[@]}"; do
             if echo "$changed" | grep -qE "^$c/"; then
@@ -163,7 +159,6 @@ jobs:
           before=$(stat -c%s "$src")
 
           npm install -g wasm-opt >/dev/null 2>&1 || true
-          # -all keeps bleeding-edge features (tail-call, relaxed-simd, simd128) the crate enables.
           if command -v wasm-opt >/dev/null && wasm-opt -all -Oz "$src" -o "$out"; then
             after=$(stat -c%s "$out")
             echo "OPT=wasm-opt -Oz" >> "$GITHUB_ENV"
@@ -204,9 +199,6 @@ jobs:
           | **SHA-256** | \`$SHA256\` |
           | **Source commit** | ${GITHUB_SHA:0:7} |
           | **Built** | $BUILT |
-
-          Universal wasm — the split sequence is read at runtime from each category's \`.lss\`.
-          Upload this file as the game's autosplitter in speedrace-back to ship it.
           EOF
           echo "TITLE=$title" >> "$GITHUB_ENV"
 

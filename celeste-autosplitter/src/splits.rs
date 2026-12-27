@@ -14,7 +14,6 @@ pub(crate) enum SplitDef {
     Complete {
         area: i32,
     },
-    // AreaComplete  "Area" or "Area Mode" value
     CompleteArea {
         area: i32,
         mode: Option<i32>,
@@ -27,7 +26,6 @@ pub(crate) enum SplitDef {
         area: i32,
         mode: Option<i32>,
     },
-    // Chapter checkpoints -> room differs between A-side and B-side
     Checkpoint {
         area: i32,
         a_room: &'static str,
@@ -288,7 +286,6 @@ pub(crate) fn eval(
     s: &GameState,
     p: &GameState,
 ) -> bool {
-    // Empty <Splits /> -> every room-to-room transition, plus chapter complete
     if cfg.every_room {
         let room_change =
             s.area != AREA_MENU && s.room_len > 0 && p.room_len > 0 && s.room() != p.room();
@@ -333,7 +330,6 @@ pub(crate) fn eval(
         }
         SplitDef::HeartGemAny => (il_or_fto && s.ch_heart) || s.hearts == p.hearts + 1,
         SplitDef::StrawberryPickup => s.strawberries == p.strawberries + 1,
-        // Rising edge of the held-golden flag (Everest flag or vanilla session byte).
         SplitDef::GoldenBerry => s.ch_golden && !p.ch_golden,
         SplitDef::RoomEnter { name } => {
             s.area != AREA_MENU && s.room() != p.room() && eq_ignore_case(s.room(), name.as_bytes())
