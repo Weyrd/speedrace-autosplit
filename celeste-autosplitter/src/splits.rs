@@ -54,6 +54,7 @@ pub(crate) struct RunConfig {
     pub(crate) il_splits: bool,
     pub(crate) chapter_splits: bool,
     pub(crate) file_time_offset: bool,
+    pub(crate) auto_reset: bool,
     pub(crate) add_amount: usize,
 }
 
@@ -225,6 +226,10 @@ pub(crate) fn parse_config(map: &settings::Map) -> Option<RunConfig> {
         .next()
         .is_some_and(|t| t.trim().eq_ignore_ascii_case("true"));
 
+    let auto_reset = !xml_texts(&xml, "AutoReset")
+        .next()
+        .is_some_and(|t| t.trim().eq_ignore_ascii_case("false"));
+
     let mut counts = Counts {
         chapter: 0,
         heart: 0,
@@ -248,7 +253,7 @@ pub(crate) fn parse_config(map: &settings::Map) -> Option<RunConfig> {
     };
 
     asr::print_message(&format!(
-        "Config: {} splits, every_room={every_room} il={il_splits} chapter={chapter_splits} fto={file_time_offset} add={add_amount}",
+        "Config: {} splits, every_room={every_room} il={il_splits} chapter={chapter_splits} fto={file_time_offset} reset={auto_reset} add={add_amount}",
         splits.len()
     ));
 
@@ -258,6 +263,7 @@ pub(crate) fn parse_config(map: &settings::Map) -> Option<RunConfig> {
         il_splits,
         chapter_splits,
         file_time_offset,
+        auto_reset,
         add_amount,
     })
 }
@@ -287,9 +293,7 @@ pub(crate) fn eval(
     p: &GameState,
 ) -> bool {
     if cfg.every_room {
-        let room_change =
-            s.area != AREA_MENU && s.room_len > 0 && p.room_len > 0 && s.room() != p.room();
-        return room_change || (s.complete && !p.complete);
+        return (s.area != AREA_MENU && room_changed(s, p)) || (s.complete && !p.complete);
     }
     let il = cfg.il_splits;
     let il_or_fto = il || cfg.file_time_offset;
@@ -319,7 +323,11 @@ pub(crate) fn eval(
             a_room,
             b_room,
         } => {
-            let expected = if s.mode == MODE_A_SIDE { a_room } else { b_room };
+            let expected = if s.mode == MODE_A_SIDE {
+                a_room
+            } else {
+                b_room
+            };
             s.area == *area && s.room() == expected.as_bytes()
         }
         SplitDef::Cassette { area } => {
@@ -340,18 +348,29 @@ pub(crate) fn eval(
     }
 }
 
-// Start trigger (test only)
 pub(crate) fn should_start(
     cfg: &RunConfig,
     exiting: &mut bool,
     s: &GameState,
     p: &GameState,
 ) -> bool {
-    if !cfg.chapter_splits && !cfg.splits.is_empty() {
+    if cfg.every_room {
+        room_changed(s, p)
+    } else if !cfg.chapter_splits {
         eval(cfg, exiting, 0, s, p)
+    } else if !cfg.il_splits {
+        new_file_started(s, p)
     } else {
         s.started && !p.started
     }
+}
+
+pub(crate) fn new_file_started(s: &GameState, p: &GameState) -> bool {
+    p.show_input_ui && !s.show_input_ui && s.maddy_disabled
+}
+
+fn room_changed(s: &GameState, p: &GameState) -> bool {
+    s.room_len > 0 && p.room_len > 0 && s.room() != p.room()
 }
 
 fn eq_ignore_case(a: &[u8], b: &[u8]) -> bool {

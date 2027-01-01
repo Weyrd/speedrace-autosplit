@@ -1,43 +1,28 @@
 use alloc::format;
-use asr::{settings, time::Duration, timer, Address, Process};
+use asr::{settings, time::Duration, timer, Process};
 use autosplit_engine::counter::{Counter, EdgeCounter};
 use autosplit_engine::Game;
 
-use crate::consts::{AREA_MENU, VA_SESSION_DASHES, VA_SESSION_DEATHS};
-use crate::everest::EvChain;
+use crate::consts::AREA_MENU;
 use crate::memory::{self, Backend};
 use crate::splits::{self, RunConfig};
 use crate::state::GameState;
 
-fn carry_over(s: &mut GameState, p: &GameState) {
-    s.area = p.area;
-    s.mode = p.mode;
-    s.started = p.started;
-    s.complete = false;
-    s.ch_cassette = p.ch_cassette;
-    s.ch_heart = p.ch_heart;
-    s.ch_golden = p.ch_golden;
-    s.room = p.room;
-    s.room_len = p.room_len;
-    s.chapter_time_ms = p.chapter_time_ms;
-}
+const NEW_SESSION_MS: i64 = 1_000;
 
 pub(crate) struct Celeste {
     exiting_chapter: bool,
-
     deaths: Counter,
     dashes: Counter,
     straws: Counter,
     cassettes: EdgeCounter,
     hearts: EdgeCounter,
     goldens: EdgeCounter,
-    last_session: Option<Address>,
-
-    /* Everest */
-    ev: EvChain,
-    last_area: i32,
-    last_chapter_time_ms: i64,
-    ev_persist: Option<GameState>,
+    in_chapter: bool,
+    last_room: ([u8; 64], usize),
+    start_file_ms: i64,
+    start_chapter_ms: i64,
+    last_elapsed_ms: i64,
 }
 
 impl Game for Celeste {
@@ -56,12 +41,11 @@ impl Game for Celeste {
             cassettes: EdgeCounter::new(),
             hearts: EdgeCounter::new(),
             goldens: EdgeCounter::new(),
-            last_session: None,
-            /* Everest */
-            ev: EvChain::new(),
-            last_area: AREA_MENU,
-            last_chapter_time_ms: 0,
-            ev_persist: None,
+            in_chapter: false,
+            last_room: ([0; 64], 0),
+            start_file_ms: 0,
+            start_chapter_ms: 0,
+            last_elapsed_ms: 0,
         }
     }
 
@@ -70,131 +54,88 @@ impl Game for Celeste {
     }
 
     fn detect_backend(&self, process: &Process) -> Option<Backend> {
-        memory::find_everest(process).or_else(|| memory::find_vanilla(process))
+        memory::find(process)
     }
 
     fn read_state(&mut self, process: &Process, backend: &Backend) -> Option<GameState> {
         let mut s = memory::read_state(process, backend)?;
-        if matches!(backend, Backend::Everest { .. }) {
-            if s.in_level {
-                self.ev_persist = Some(s);
-            } else if s.file_active {
-                if let Some(p) = &self.ev_persist {
-                    carry_over(&mut s, p);
-                }
-            } else {
-                self.ev_persist = None;
-            }
+        if s.area != AREA_MENU && s.room_len == 0 {
+            (s.room, s.room_len) = self.last_room;
         }
+        self.last_room = (s.room, s.room_len);
         Some(s)
     }
 
-    fn maintain(&mut self, process: &Process, backend: &Backend, s: &GameState) {
-        let Backend::Everest { base } = backend else {
-            return;
-        };
-        if s.in_level {
-            self.ev.tick(process, *base);
-        } else {
-            self.ev.idle_tick();
-        }
-    }
-
-    fn is_consistent(&self, s: &GameState) -> bool {
-        !(s.area != AREA_MENU && s.room_len == 0)
-    }
-
     fn should_start(&mut self, cfg: &RunConfig, s: &GameState, p: &GameState) -> bool {
-        splits::should_start(cfg, &mut self.exiting_chapter, s, p)
+        self.start_file_ms = s.file_time_ms;
+        self.start_chapter_ms = s.chapter_time_ms;
+        !(cfg.il_splits && self.should_reset(cfg, s, p))
+            && splits::should_start(cfg, &mut self.exiting_chapter, s, p)
     }
 
-    fn should_reset(&self, s: &GameState, p: &GameState) -> bool {
-        s.area == AREA_MENU && p.area != AREA_MENU && !p.complete
+    fn should_reset(&self, cfg: &RunConfig, s: &GameState, p: &GameState) -> bool {
+        if cfg.il_splits {
+            cfg.auto_reset && s.area == AREA_MENU
+        } else {
+            splits::new_file_started(s, p)
+        }
     }
 
     fn eval(&mut self, cfg: &RunConfig, idx: usize, s: &GameState, p: &GameState) -> bool {
         splits::eval(cfg, &mut self.exiting_chapter, idx + cfg.add_amount, s, p)
     }
 
-    fn igt(&self, s: &GameState, cfg: &RunConfig) -> Option<Duration> {
-        if s.area == AREA_MENU {
-            return None;
-        }
-        let elapsed_ms = if cfg.il_splits {
-            s.chapter_time_ms
-        } else {
+    fn igt(&mut self, s: &GameState, cfg: &RunConfig) -> Option<Duration> {
+        let elapsed = if cfg.file_time_offset {
+            s.file_time_ms - self.start_file_ms
+        } else if !cfg.il_splits {
             s.file_time_ms
+        } else if s.area == AREA_MENU {
+            self.last_elapsed_ms
+        } else {
+            s.chapter_time_ms
         };
-        (elapsed_ms > 0).then(|| Duration::milliseconds(elapsed_ms))
+        let changed_to_zero = elapsed <= 0 && elapsed != self.last_elapsed_ms;
+        self.last_elapsed_ms = elapsed;
+        let offset = if cfg.chapter_splits {
+            0
+        } else {
+            self.start_chapter_ms
+        };
+        (!changed_to_zero).then(|| Duration::milliseconds(elapsed - offset))
     }
 
-    fn update_counters(&mut self, process: &Process, backend: &Backend, s: &GameState) {
+    fn update_counters(&mut self, _process: &Process, _backend: &Backend, s: &GameState) {
+        let in_chapter = s.area != AREA_MENU;
+        if in_chapter && !self.in_chapter && s.chapter_time_ms < NEW_SESSION_MS {
+            self.deaths.feed(Some(0));
+            self.dashes.feed(Some(0));
+        }
+        self.in_chapter = in_chapter;
+        self.deaths.feed(s.deaths);
+        self.dashes.feed(s.dashes);
         if s.area != AREA_MENU {
-            let session = memory::read_session(process, backend);
-            if session.is_some() && session == self.last_session {
-                self.deaths.feed(memory::read_session_i32(
-                    process,
-                    session,
-                    VA_SESSION_DEATHS,
-                ));
-                self.dashes.feed(memory::read_session_i32(
-                    process,
-                    session,
-                    VA_SESSION_DASHES,
-                ));
-                self.straws
-                    .feed(memory::read_session_strawberries(process, session));
-            }
-            self.last_session = session;
-        }
-
-        // deaths/dashes thoutgh anchor chain
-        if matches!(backend, Backend::Everest { .. }) && s.area != AREA_MENU {
-            let entered = self.last_area != s.area || s.chapter_time_ms < self.last_chapter_time_ms;
-            if entered && s.chapter_time_ms < 2_000 {
-                self.deaths.feed(Some(0));
-                self.dashes.feed(Some(0));
-                self.straws.feed(Some(0));
-            }
-            if let Some((d, da)) = self.ev.last {
-                self.deaths.feed(Some(d));
-                self.dashes.feed(Some(da));
-            }
-        }
-        self.last_area = s.area;
-        self.last_chapter_time_ms = s.chapter_time_ms;
-
-        if let Some(v) = self.deaths.take_emit() {
-            timer::set_variable("deaths", &format!("{v}"));
-        }
-        if let Some(v) = self.dashes.take_emit() {
-            timer::set_variable("dashes", &format!("{v}"));
-        }
-
-        if s.area != AREA_MENU {
-            if matches!(backend, Backend::Everest { .. }) && s.in_level {
-                // Session.Strawberries.Count (0x48)
-                self.straws.feed(s.chapter_strawberries);
-            }
+            self.straws.feed(Some(s.chapter_strawberries));
             self.cassettes.feed(s.ch_cassette);
             self.hearts.feed(s.ch_heart);
             self.goldens.feed(s.ch_golden);
         }
-        if let Some(v) = self.straws.take_emit() {
-            timer::set_variable("strawberries", &format!("{v}"));
-        }
-        if let Some(v) = self.cassettes.take_emit() {
-            timer::set_variable("cassettes", &format!("{v}"));
-        }
-        if let Some(v) = self.hearts.take_emit() {
-            timer::set_variable("hearts", &format!("{v}"));
-        }
-        if let Some(v) = self.goldens.take_emit() {
-            timer::set_variable("golden", &format!("{v}"));
+        for (name, value) in [
+            ("deaths", self.deaths.take_emit()),
+            ("dashes", self.dashes.take_emit()),
+            ("strawberries", self.straws.take_emit()),
+            ("cassettes", self.cassettes.take_emit()),
+            ("hearts", self.hearts.take_emit()),
+            ("golden", self.goldens.take_emit()),
+        ] {
+            if let Some(v) = value {
+                timer::set_variable(name, &format!("{v}"));
+            }
         }
     }
 
     fn reset_counters(&mut self) {
+        self.in_chapter = false;
         self.deaths.reset();
         self.dashes.reset();
         self.straws.reset();
@@ -204,9 +145,7 @@ impl Game for Celeste {
     }
 
     fn reset_session(&mut self) {
-        self.last_session = None;
-        self.ev.reset();
-        self.ev_persist = None;
+        self.last_room = ([0; 64], 0);
     }
 
     fn reset_split_state(&mut self) {

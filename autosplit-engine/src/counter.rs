@@ -55,7 +55,7 @@ impl EdgeCounter {
     pub fn new() -> Self {
         EdgeCounter {
             run: 0,
-            prev: false,
+            prev: true,
             emitted: -1,
         }
     }

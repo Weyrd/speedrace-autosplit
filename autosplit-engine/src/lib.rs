@@ -29,11 +29,6 @@ pub trait Game: Sized {
 
     fn read_state(&mut self, process: &Process, backend: &Self::Backend) -> Option<Self::State>;
 
-    // prevent false positives
-    fn is_consistent(&self, _state: &Self::State) -> bool {
-        true
-    }
-
     // test start trigger
     fn should_start(
         &mut self,
@@ -44,7 +39,7 @@ pub trait Game: Sized {
         false
     }
 
-    fn should_reset(&self, _state: &Self::State, _prev: &Self::State) -> bool {
+    fn should_reset(&self, _cfg: &Self::Config, _state: &Self::State, _prev: &Self::State) -> bool {
         false
     }
 
@@ -57,9 +52,7 @@ pub trait Game: Sized {
     ) -> bool;
 
     // In Game Time (mandatory)
-    fn igt(&self, state: &Self::State, cfg: &Self::Config) -> Option<Duration>;
-
-    fn maintain(&mut self, _process: &Process, _backend: &Self::Backend, _state: &Self::State) {}
+    fn igt(&mut self, state: &Self::State, cfg: &Self::Config) -> Option<Duration>;
 
     fn update_counters(
         &mut self,

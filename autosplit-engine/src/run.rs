@@ -58,13 +58,6 @@ pub async fn run<G: Game>() {
                         };
                         stale = 0;
 
-                        if !game.is_consistent(&state) {
-                            next_tick().await;
-                            continue;
-                        }
-
-                        game.maintain(&process, &backend, &state);
-
                         if let Some(prev) = &last {
                             game.observe(&state, prev);
                             match timer::state() {
@@ -76,18 +69,29 @@ pub async fn run<G: Game>() {
                                     }
                                 }
                                 TimerState::Running => {
-                                    if game.should_reset(&state, prev) {
+                                    let reset = game.should_reset(&cfg, &state, prev);
+                                    if reset {
                                         timer::reset();
                                     }
-                                    let idx = timer::current_split_index().unwrap_or(0) as usize;
-                                    if last_idx != Some(idx) {
+                                    if reset && timer::state() == TimerState::NotRunning {
+                                        game.reset_counters();
                                         game.reset_split_state();
-                                        last_idx = Some(idx);
-                                    }
-                                    game.update_counters(&process, &backend, &state);
-                                    if game.eval(&cfg, idx, &state, prev) {
-                                        timer::split();
-                                        game.reset_split_state();
+                                        last_idx = None;
+                                        if game.should_start(&cfg, &state, prev) {
+                                            timer::start();
+                                        }
+                                    } else {
+                                        let idx =
+                                            timer::current_split_index().unwrap_or(0) as usize;
+                                        if last_idx != Some(idx) {
+                                            game.reset_split_state();
+                                            last_idx = Some(idx);
+                                        }
+                                        game.update_counters(&process, &backend, &state);
+                                        if game.eval(&cfg, idx, &state, prev) {
+                                            timer::split();
+                                            game.reset_split_state();
+                                        }
                                     }
                                 }
                                 _ => {}

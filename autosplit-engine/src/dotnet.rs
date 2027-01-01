@@ -1,23 +1,20 @@
-use asr::{Address, Process};
+use asr::{Address, PointerSize, Process};
 
-pub fn read_u32_ptr(process: &Process, addr: Address) -> Option<Address> {
-    let v = process.read::<u32>(addr).ok()?;
-    if v == 0 {
-        return None;
-    }
-    Some(Address::new(v as u64))
+pub fn read_ptr(process: &Process, addr: Address, size: PointerSize) -> Option<Address> {
+    process
+        .read_pointer(addr, size)
+        .ok()
+        .filter(|a| !a.is_null())
 }
 
-pub fn read_u64_ptr(process: &Process, addr: Address) -> Option<Address> {
-    let v = process.read::<u64>(addr).ok()?;
-    if v == 0 {
-        return None;
-    }
-    Some(Address::new(v))
-}
-
-pub fn read_net_string<'b>(process: &Process, obj: Address, buf: &'b mut [u8; 64]) -> &'b [u8] {
-    let Ok(len) = process.read::<i32>(obj + 4u32) else {
+pub fn read_net_string<'b>(
+    process: &Process,
+    obj: Address,
+    size: PointerSize,
+    buf: &'b mut [u8; 64],
+) -> &'b [u8] {
+    let header = size as u64;
+    let Ok(len) = process.read::<i32>(obj + header) else {
         return &[];
     };
     if len <= 0 || len > 64 {
@@ -26,7 +23,7 @@ pub fn read_net_string<'b>(process: &Process, obj: Address, buf: &'b mut [u8; 64
     let len = len as usize;
     let mut units = [0u16; 64];
     if process
-        .read_into_slice(obj + 8u32, &mut units[..len])
+        .read_into_slice(obj + header + 4, &mut units[..len])
         .is_err()
     {
         return &[];

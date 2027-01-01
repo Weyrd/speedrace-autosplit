@@ -1,4 +1,3 @@
-#[derive(Clone, Copy)]
 pub(crate) struct GameState {
     pub(crate) area: i32,
     pub(crate) mode: i32,
@@ -6,20 +5,19 @@ pub(crate) struct GameState {
     pub(crate) complete: bool,
     pub(crate) ch_cassette: bool,
     pub(crate) ch_heart: bool,
-    pub(crate) ch_golden: bool, // Everest-only
+    pub(crate) ch_golden: bool,
+    pub(crate) show_input_ui: bool,
+    pub(crate) maddy_disabled: bool,
     pub(crate) cassettes: i32,
     pub(crate) hearts: i32,
     pub(crate) strawberries: i32,
-
-    pub(crate) chapter_strawberries: Option<i32>, // for everest only
+    pub(crate) chapter_strawberries: i32,
+    pub(crate) deaths: Option<i32>,
+    pub(crate) dashes: Option<i32>,
     pub(crate) room: [u8; 64],
     pub(crate) room_len: usize,
-
     pub(crate) chapter_time_ms: i64,
     pub(crate) file_time_ms: i64,
-
-    pub(crate) in_level: bool, // everest
-    pub(crate) file_active: bool, // everest (vanilla always true)
 }
 
 impl GameState {
